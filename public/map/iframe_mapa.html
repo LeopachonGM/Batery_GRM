@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Mapa Vehículo</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+    iframe {
+      border: none;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <iframe id="mapFrame" src="" allowfullscreen></iframe>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const lat = params.get("lat");
+    const lon = params.get("lon");
+    if (lat && lon) {
+      const iframe = document.getElementById("mapFrame");
+      iframe.src = `mapa_openlayers.html?lat=${lat}&lon=${lon}`;
+    }
+  </script>
+</body>
+</html>

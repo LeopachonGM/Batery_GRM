@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Mapa OpenLayers</title>
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; }
+    #map { width: 100%; height: 100%; }
+  </style>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@v7.3.0/ol.css" />
+  <script src="https://cdn.jsdelivr.net/npm/ol@v7.3.0/dist/ol.js"></script>
+</head>
+<body>
+  <div id="map"></div>
+  <script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const lat = parseFloat(urlParams.get('lat'));
+    const lon = parseFloat(urlParams.get('lon'));
+
+    const map = new ol.Map({
+      target: 'map',
+      layers: [ new ol.layer.Tile({ source: new ol.source.OSM() }) ],
+      view: new ol.View({
+        center: ol.proj.fromLonLat([lon, lat]),
+        zoom: 18
+      })
+    });
+
+    // Crear el marcador con ícono personalizado
+    const marker = new ol.Feature({
+      geometry: new ol.geom.Point(ol.proj.fromLonLat([lon, lat]))
+    });
+
+    marker.setStyle(new ol.style.Style({
+      image: new ol.style.Icon({
+        anchor: [0.5, 1],
+        src: 'bus.png', // Asegúrate de que esté en la misma carpeta que este archivo
+        scale: 0.08 // Ajusta el tamaño según la imagen
+      })
+    }));
+
+    const vectorLayer = new ol.layer.Vector({
+      source: new ol.source.Vector({
+        features: [marker]
+      })
+    });
+
+    map.addLayer(vectorLayer);
+  </script>
+</body>
+</html>

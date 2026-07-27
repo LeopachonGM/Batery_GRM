@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Mapa de Trayecto - OpenLayers</title>
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #map { width: 100%; height: 100%; }
+    .map-controls {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(255,255,255,0.95);
+      padding: 10px;
+      border-radius: 10px;
+      box-shadow: 0 2px 12px rgba(15,23,42,0.12);
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .control-button {
+      padding: 7px 12px;
+      border: 1px solid #dbe3ea;
+      background: #f8fafc;
+      cursor: pointer;
+      border-radius: 8px;
+      font-size: 12px;
+      color: #0f172a;
+    }
+    .control-button:hover { background: #eef6f6; border-color: #0ea5a4; }
+    .status {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      z-index: 1000;
+      background: rgba(255,255,255,0.95);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      color: #475569;
+      box-shadow: 0 2px 12px rgba(15,23,42,0.12);
+    }
+  </style>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@v7.3.0/ol.css" />
+  <script src="https://cdn.jsdelivr.net/npm/ol@v7.3.0/dist/ol.js"></script>
+</head>
+<body>
+  <div id="map"></div>
+  <div class="map-controls">
+    <button class="control-button" type="button" onclick="toggleRoute()">Mostrar/Ocultar Ruta</button>
+    <button class="control-button" type="button" onclick="togglePoints()" id="pointsButton">Mostrar Puntos</button>
+    <button class="control-button" type="button" onclick="fitToRoute()">Ajustar a Ruta</button>
+    <button class="control-button" type="button" onclick="centerOnBus()">Centrar bus</button>
+  </div>
+  <div class="status" id="status">Esperando coordenadas…</div>
+
+  <script>
+    const urlParams = new URLSearchParams(window.location.search);
+    let lat = parseFloat(urlParams.get('lat'));
+    let lon = parseFloat(urlParams.get('lon'));
+    let trayecto = [];
+    const trayectoParam = urlParams.get('trayecto');
+    if (trayectoParam) {
+      try { trayecto = JSON.parse(decodeURIComponent(trayectoParam)); }
+      catch (e) { console.error('Error parsing trayecto:', e); }
+    }
+
+    const DEFAULT_CENTER = [-74.0721, 4.711]; // Bogotá fallback
+
+    const map = new ol.Map({
+      target: 'map',
+      layers: [new ol.layer.Tile({ source: new ol.source.OSM() })],
+      view: new ol.View({
+        center: ol.proj.fromLonLat(
+          Number.isFinite(lon) && Number.isFinite(lat) ? [lon, lat] : DEFAULT_CENTER
+        ),
+        zoom: 15
+      })
+    });
+
+    let showRoute = true;
+    let showPoints = false;
+
+    const routeLayer = new ol.layer.Vector({
+      source: new ol.source.Vector(),
+      style: new ol.style.Style({
+        stroke: new ol.style.Stroke({ color: '#0ea5a4', width: 4 })
+      })
+    });
+
+    const pointsLayer = new ol.layer.Vector({
+      source: new ol.source.Vector(),
+      style: new ol.style.Style({
+        image: new ol.style.Circle({
+          radius: 5,
+          fill: new ol.style.Fill({ color: '#38bdf8' }),
+          stroke: new ol.style.Stroke({ color: '#fff', width: 2 })
+        })
+      }),
+      visible: false
+    });
+
+    const currentLocationLayer = new ol.layer.Vector({
+      source: new ol.source.Vector(),
+      style: new ol.style.Style({
+        image: new ol.style.Icon({
+          anchor: [0.5, 1],
+          src: '/map/bus.png',
+          scale: 0.1
+        })
+      })
+    });
+
+    map.addLayer(routeLayer);
+    map.addLayer(pointsLayer);
+    map.addLayer(currentLocationLayer);
+
+    function validPoint(p) {
+      return p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && !(p.lat === 0 && p.lon === 0);
+    }
+
+    function createRoute() {
+      routeLayer.getSource().clear();
+      const coords = trayecto.filter(validPoint).map((p) => ol.proj.fromLonLat([p.lon, p.lat]));
+      if (coords.length < 2) return;
+      routeLayer.getSource().addFeature(new ol.Feature({
+        geometry: new ol.geom.LineString(coords)
+      }));
+    }
+
+    function createPoints() {
+      pointsLayer.getSource().clear();
+      trayecto.filter(validPoint).forEach((point) => {
+        pointsLayer.getSource().addFeature(new ol.Feature({
+          geometry: new ol.geom.Point(ol.proj.fromLonLat([point.lon, point.lat]))
+        }));
+      });
+    }
+
+    function createCurrentLocation() {
+      currentLocationLayer.getSource().clear();
+      if (Number.isFinite(lat) && Number.isFinite(lon) && !(lat === 0 && lon === 0)) {
+        currentLocationLayer.getSource().addFeature(new ol.Feature({
+          geometry: new ol.geom.Point(ol.proj.fromLonLat([lon, lat]))
+        }));
+      }
+    }
+
+    function fitToRoute() {
+      const coords = trayecto.filter(validPoint).map((p) => ol.proj.fromLonLat([p.lon, p.lat]));
+      if (!coords.length && Number.isFinite(lon) && Number.isFinite(lat)) {
+        map.getView().animate({ center: ol.proj.fromLonLat([lon, lat]), zoom: 16, duration: 600 });
+        return;
+      }
+      if (!coords.length) return;
+      const extent = ol.extent.boundingExtent(coords);
+      map.getView().fit(extent, { padding: [40, 40, 40, 40], duration: 800, maxZoom: 17 });
+    }
+
+    function centerOnBus() {
+      if (!(Number.isFinite(lat) && Number.isFinite(lon)) || (lat === 0 && lon === 0)) return;
+      map.getView().animate({ center: ol.proj.fromLonLat([lon, lat]), zoom: 17, duration: 600 });
+    }
+
+    function toggleRoute() {
+      showRoute = !showRoute;
+      routeLayer.setVisible(showRoute);
+    }
+
+    function togglePoints() {
+      showPoints = !showPoints;
+      pointsLayer.setVisible(showPoints);
+      const btn = document.getElementById('pointsButton');
+      if (btn) btn.textContent = showPoints ? 'Ocultar Puntos' : 'Mostrar Puntos';
+    }
+
+    function updateStatus() {
+      const el = document.getElementById('status');
+      const n = trayecto.filter(validPoint).length;
+      const hasBus = Number.isFinite(lat) && Number.isFinite(lon) && !(lat === 0 && lon === 0);
+      el.textContent = hasBus
+        ? `Bus: ${lat.toFixed(5)}, ${lon.toFixed(5)} · trayecto ${n} pts`
+        : `Sin fix GPS · trayecto ${n} pts`;
+    }
+
+    function renderAll() {
+      createRoute();
+      createPoints();
+      createCurrentLocation();
+      updateStatus();
+      if (trayecto.filter(validPoint).length > 1) fitToRoute();
+      else if (Number.isFinite(lat) && Number.isFinite(lon)) centerOnBus();
+    }
+
+    function applyPayload(payload) {
+      if (!payload || typeof payload !== 'object') return;
+      if (Array.isArray(payload.trayecto)) trayecto = payload.trayecto;
+      if (payload.lat != null) lat = Number(payload.lat);
+      if (payload.lon != null) lon = Number(payload.lon);
+      renderAll();
+    }
+
+    window.addEventListener('message', (event) => {
+      if (!event.data || event.data.type !== 'sentinel-map-update') return;
+      applyPayload(event.data);
+    });
+
+    window.toggleRoute = toggleRoute;
+    window.togglePoints = togglePoints;
+    window.fitToRoute = fitToRoute;
+    window.centerOnBus = centerOnBus;
+
+    renderAll();
+    window.parent.postMessage({ type: 'sentinel-map-ready' }, '*');
+  </script>
+</body>
+</html>
