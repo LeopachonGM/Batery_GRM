@@ -29,7 +29,7 @@ import { TelemetryCharts } from "./TelemetryCharts";
 import { CellBalancePanel } from "./CellBalancePanel";
 import { ThermalPanel } from "./ThermalPanel";
 
-const REFRESH_MS = 8000;
+const REFRESH_MS = 5000;
 
 export function RealtimeDashboard() {
   const [windowMin, setWindowMin] = useState<RealtimeWindow>(60);
@@ -133,10 +133,6 @@ export function RealtimeDashboard() {
             <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--ink)] sm:text-4xl">
               Tiempo <span className="text-[var(--accent)]">real</span>
             </h1>
-            <p className="mt-1 max-w-xl text-sm text-[var(--muted)]">
-              Última telemetría del pack HV con auto-refresh cada{" "}
-              {REFRESH_MS / 1000}s.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">

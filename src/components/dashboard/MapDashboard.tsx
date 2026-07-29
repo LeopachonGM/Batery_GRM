@@ -82,40 +82,48 @@ export function MapDashboard() {
     [],
   );
 
-  const loadTrack = useCallback(async () => {
-    if (!selectedId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({
-        device_id: selectedId,
-        mode,
-        max: "900",
-      });
-      if (mode === "realtime") params.set("window", String(windowMin));
-      else params.set("date", selectedDate);
+  const loadTrack = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!selectedId) return;
+      const silent = opts?.silent === true;
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
+      try {
+        const params = new URLSearchParams({
+          device_id: selectedId,
+          mode,
+          max: "900",
+        });
+        if (mode === "realtime") params.set("window", String(windowMin));
+        else params.set("date", selectedDate);
 
-      const res = await fetch(`/api/telemetry/track?${params}`, {
-        cache: "no-store",
-      });
-      const json = await res.json();
-      if (!json.ok) throw new Error(json.error || "Error al cargar trayecto");
+        const res = await fetch(`/api/telemetry/track?${params}`, {
+          cache: "no-store",
+        });
+        const json = await res.json();
+        if (!json.ok) throw new Error(json.error || "Error al cargar trayecto");
 
-      const nextRoute = (json.route || []) as TrackPoint[];
-      const nextCurrent = (json.current || null) as TrackPoint | null;
-      setRoute(nextRoute);
-      setCurrent(nextCurrent);
-      setTotalMatched(Number(json.total_matched || 0));
-      setFetchedAt(json.fetched_at);
-      if (mapReady) pushToMap(nextRoute, nextCurrent);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error de conexión");
-      setRoute([]);
-      setCurrent(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedId, mode, windowMin, selectedDate, mapReady, pushToMap]);
+        const nextRoute = (json.route || []) as TrackPoint[];
+        const nextCurrent = (json.current || null) as TrackPoint | null;
+        setRoute(nextRoute);
+        setCurrent(nextCurrent);
+        setTotalMatched(Number(json.total_matched || 0));
+        setFetchedAt(json.fetched_at);
+        if (mapReady) pushToMap(nextRoute, nextCurrent);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Error de conexión");
+        if (!silent) {
+          setRoute([]);
+          setCurrent(null);
+        }
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [selectedId, mode, windowMin, selectedDate, mapReady, pushToMap],
+  );
 
   useEffect(() => {
     void loadTrack();
@@ -123,7 +131,10 @@ export function MapDashboard() {
 
   useEffect(() => {
     if (mode !== "realtime") return;
-    const id = window.setInterval(() => void loadTrack(), 10000);
+    const id = window.setInterval(
+      () => void loadTrack({ silent: true }),
+      3000,
+    );
     return () => window.clearInterval(id);
   }, [mode, loadTrack]);
 

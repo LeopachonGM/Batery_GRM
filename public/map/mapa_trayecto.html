@@ -67,6 +67,7 @@
     }
 
     const DEFAULT_CENTER = [-74.0721, 4.711]; // Bogotá fallback
+    const BUS_ZOOM = 19;
 
     const map = new ol.Map({
       target: 'map',
@@ -75,12 +76,13 @@
         center: ol.proj.fromLonLat(
           Number.isFinite(lon) && Number.isFinite(lat) ? [lon, lat] : DEFAULT_CENTER
         ),
-        zoom: 15
+        zoom: BUS_ZOOM
       })
     });
 
     let showRoute = true;
     let showPoints = false;
+    let hasAutoFitted = false;
 
     const routeLayer = new ol.layer.Vector({
       source: new ol.source.Vector(),
@@ -150,17 +152,30 @@
     function fitToRoute() {
       const coords = trayecto.filter(validPoint).map((p) => ol.proj.fromLonLat([p.lon, p.lat]));
       if (!coords.length && Number.isFinite(lon) && Number.isFinite(lat)) {
-        map.getView().animate({ center: ol.proj.fromLonLat([lon, lat]), zoom: 16, duration: 600 });
+        map.getView().animate({ center: ol.proj.fromLonLat([lon, lat]), zoom: BUS_ZOOM, duration: 600 });
+        hasAutoFitted = true;
         return;
       }
       if (!coords.length) return;
       const extent = ol.extent.boundingExtent(coords);
-      map.getView().fit(extent, { padding: [40, 40, 40, 40], duration: 800, maxZoom: 17 });
+      map.getView().fit(extent, { padding: [24, 24, 24, 24], duration: 800, maxZoom: BUS_ZOOM });
+      hasAutoFitted = true;
     }
 
     function centerOnBus() {
       if (!(Number.isFinite(lat) && Number.isFinite(lon)) || (lat === 0 && lon === 0)) return;
-      map.getView().animate({ center: ol.proj.fromLonLat([lon, lat]), zoom: 17, duration: 600 });
+      map.getView().animate({ center: ol.proj.fromLonLat([lon, lat]), zoom: BUS_ZOOM, duration: 600 });
+      hasAutoFitted = true;
+    }
+
+    /** Mantiene el bus visible sin cambiar el zoom del usuario. */
+    function softFollowBus() {
+      if (!(Number.isFinite(lat) && Number.isFinite(lon)) || (lat === 0 && lon === 0)) return;
+      const coord = ol.proj.fromLonLat([lon, lat]);
+      const extent = map.getView().calculateExtent(map.getSize());
+      if (!ol.extent.containsCoordinate(extent, coord)) {
+        map.getView().animate({ center: coord, duration: 400 });
+      }
     }
 
     function toggleRoute() {
@@ -189,8 +204,17 @@
       createPoints();
       createCurrentLocation();
       updateStatus();
-      if (trayecto.filter(validPoint).length > 1) fitToRoute();
-      else if (Number.isFinite(lat) && Number.isFinite(lon)) centerOnBus();
+
+      const hasBus = Number.isFinite(lat) && Number.isFinite(lon) && !(lat === 0 && lon === 0);
+      const hasRoute = trayecto.filter(validPoint).length > 1;
+
+      // Vista principal: cerca del bus. La ruta completa solo con el botón «Ajustar a Ruta».
+      if (!hasAutoFitted) {
+        if (hasBus) centerOnBus();
+        else if (hasRoute) fitToRoute();
+      } else if (hasBus) {
+        softFollowBus();
+      }
     }
 
     function applyPayload(payload) {
