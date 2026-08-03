@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCollection } from "@/lib/mongodb";
-import { DATA_CUTOFF_ISO } from "@/lib/time-range";
+import { withIsoCutoff } from "@/lib/time-range";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,8 +11,8 @@ export async function GET() {
 
     const devices = await collection
       .aggregate([
-        { $match: { timestamp_iso: { $gte: DATA_CUTOFF_ISO } } },
-        { $sort: { timestamp_unix: -1 } },
+        { $match: { timestamp_iso: withIsoCutoff() } },
+        { $sort: { timestamp_iso: -1 } },
         {
           $group: {
             _id: "$device_id",

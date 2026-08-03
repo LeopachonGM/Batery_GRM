@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { getCollection } from "@/lib/mongodb";
 import { HISTORY_PROJECTION, toHistoryPoint } from "@/lib/telemetry";
 import {
-  DATA_CUTOFF_ISO,
   dayIsoBounds,
   isBeforeDataCutoff,
   isValidYmd,
@@ -57,24 +56,34 @@ export async function GET(request: Request) {
       const latest = await collection.findOne(
         {
           device_id: deviceId,
-          timestamp_iso: { $gte: DATA_CUTOFF_ISO },
+          timestamp_iso: withIsoCutoff(),
         },
-        { sort: { timestamp_unix: -1 }, projection: { timestamp_unix: 1 } },
+        { sort: { timestamp_iso: -1 }, projection: { timestamp_unix: 1 } },
       );
       const anchor = Number(latest?.timestamp_unix ?? Date.now());
       match.timestamp_unix = {
         $gte: withUnixCutoff(anchor - windowMin * 60 * 1000),
       };
+      match.timestamp_iso = withIsoCutoff();
     }
 
     const total = await collection.countDocuments(match);
 
     let data;
     if (mode === "day" && total > MAX_POINTS) {
-      const bucketMs = Math.max(
-        60_000,
-        Math.ceil((24 * 60 * 60 * 1000) / MAX_POINTS),
+      // Span real del filtro (hoy ya viene acotado a "ahora" en dayIsoBounds).
+      const startMs = Date.parse(
+        `${String(match.timestamp_iso.$gte).replace(" ", "T")}-05:00`,
       );
+      const endMs = Date.parse(
+        `${String(match.timestamp_iso.$lte).replace(" ", "T")}-05:00`,
+      );
+      const spanMs = Math.max(
+        60_000,
+        (Number.isFinite(endMs) ? endMs : Date.now()) -
+          (Number.isFinite(startMs) ? startMs : Date.now() - 86_400_000),
+      );
+      const bucketMs = Math.max(60_000, Math.ceil(spanMs / MAX_POINTS));
       const docs = await collection
         .aggregate([
           { $match: match },
@@ -106,6 +115,9 @@ export async function GET(request: Request) {
       data = docs.map((d) => toHistoryPoint(d)).reverse();
     }
 
+    const dataStartIso = data[0]?.timestamp_iso ?? null;
+    const dataEndIso = data.length ? data[data.length - 1].timestamp_iso : null;
+
     return NextResponse.json({
       ok: true,
       device_id: deviceId,
@@ -114,6 +126,8 @@ export async function GET(request: Request) {
       window_min: mode === "realtime" ? windowMin : null,
       total_matched: total,
       count: data.length,
+      data_start: dataStartIso,
+      data_end: dataEndIso,
       data,
       fetched_at: new Date().toISOString(),
     });

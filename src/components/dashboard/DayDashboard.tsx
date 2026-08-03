@@ -69,6 +69,8 @@ export function DayDashboard() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [historyTotal, setHistoryTotal] = useState(0);
+  const [dataStart, setDataStart] = useState<string | null>(null);
+  const [dataEnd, setDataEnd] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,8 +115,19 @@ export function DayDashboard() {
         });
         const json = await res.json();
         if (!json.ok) throw new Error(json.error || "Error al cargar historial");
-        setHistory(json.data as HistoryPoint[]);
+        const points = json.data as HistoryPoint[];
+        setHistory(points);
         setHistoryTotal(Number(json.total_matched ?? json.count ?? 0));
+        setDataStart(
+          (json.data_start as string | null) ||
+            points[0]?.timestamp_iso ||
+            null,
+        );
+        setDataEnd(
+          (json.data_end as string | null) ||
+            points[points.length - 1]?.timestamp_iso ||
+            null,
+        );
       } finally {
         setHistoryLoading(false);
       }
@@ -143,6 +156,8 @@ export function DayDashboard() {
     if (!selectedId) {
       setHistory([]);
       setHistoryTotal(0);
+      setDataStart(null);
+      setDataEnd(null);
       return;
     }
     void loadHistory(selectedId).catch((err) => {
@@ -162,14 +177,11 @@ export function DayDashboard() {
         <header className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-[var(--accent)]">
-              Fleet HV Telemetry
+              Sentinel Fleet HV Telemetry
             </p>
             <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--ink)] sm:text-4xl">
               Sentinel<span className="text-[var(--accent)]">HV</span>
             </h1>
-            <p className="mt-1 max-w-xl text-sm text-[var(--muted)]">
-              Telemetría del día completo · 00:00:00 a 23:59:59
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -213,11 +225,25 @@ export function DayDashboard() {
                   className="rounded-lg border border-[var(--line)] bg-white px-3 py-2 font-mono text-sm text-[var(--ink)] outline-none transition focus:border-[var(--accent)]"
                 />
                 <p className="font-mono text-sm text-[var(--ink)]">
-                  {selectedDate}{" "}
-                  <span className="text-[var(--muted)]">00:00:00</span>
-                  <span className="mx-2 text-[var(--muted)]">→</span>
-                  {selectedDate}{" "}
-                  <span className="text-[var(--muted)]">23:59:59</span>
+                  {dataStart && dataEnd ? (
+                    <>
+                      <span className="text-[var(--muted)]">
+                        {shortDateTime(dataStart)}
+                      </span>
+                      <span className="mx-2 text-[var(--muted)]">→</span>
+                      <span className="text-[var(--muted)]">
+                        {shortDateTime(dataEnd)}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      {selectedDate}{" "}
+                      <span className="text-[var(--muted)]">primer registro</span>
+                      <span className="mx-2 text-[var(--muted)]">→</span>
+                      {selectedDate}{" "}
+                      <span className="text-[var(--muted)]">último registro</span>
+                    </>
+                  )}
                 </p>
               </div>
             </div>
@@ -346,8 +372,9 @@ export function DayDashboard() {
             <section className="rounded-xl border border-[var(--line)] bg-white/70 px-4 py-3 text-xs text-[var(--muted)]">
               <span className="inline-flex items-center gap-1.5">
                 <Bolt className="h-3.5 w-3.5 text-[var(--accent)]" />
-                Rango consultado: {selectedDate} 00:00:00.000 → {selectedDate}{" "}
-                23:59:59.999
+                {dataStart && dataEnd
+                  ? `Datos del día: ${dataStart} → ${dataEnd}`
+                  : `Sin registros aún para ${selectedDate} (se muestran desde el primer dato hasta el último disponible)`}
               </span>
             </section>
           </div>

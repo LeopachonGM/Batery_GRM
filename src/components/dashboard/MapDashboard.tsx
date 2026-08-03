@@ -162,16 +162,11 @@ export function MapDashboard() {
         <header className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-[var(--accent)]">
-              Fleet tracking
+              Sentinel Fleet tracking
             </p>
             <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--ink)] sm:text-4xl">
               Mapa de <span className="text-[var(--accent)]">recorrido</span>
             </h1>
-            <p className="mt-1 max-w-xl text-sm text-[var(--muted)]">
-              Trayecto histórico por coordenadas GPS y posición actual del bus
-              (OpenLayers · assets de <span className="font-mono">/static</span>
-              ).
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -315,7 +310,7 @@ export function MapDashboard() {
           <MetricCard
             label="Modo"
             value={mode === "realtime" ? "En vivo" : selectedDate}
-            hint={mode === "realtime" ? `Últimos ${windowMin} min` : "00:00 → 23:59"}
+            hint={mode === "realtime" ? `Últimos ${windowMin} min` : "primer → último"}
           />
         </div>
 

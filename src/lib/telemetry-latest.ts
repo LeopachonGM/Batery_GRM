@@ -45,7 +45,7 @@ export async function fetchLatestTelemetry(opts?: {
   const docs = await collection
     .aggregate([
       { $match: match },
-      { $sort: { timestamp_unix: -1 } },
+      { $sort: { timestamp_iso: -1 } },
       {
         $group: {
           _id: "$device_id",

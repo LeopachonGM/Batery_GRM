@@ -1,0 +1,212 @@
+import sys
+from weasyprint import HTML
+
+html_content = """<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Informe de Auditoria y Correccion Telemetria CAN-GPS</title>
+    <style>
+        @page {
+            size: A4;
+            margin: 18mm 15mm;
+            background-color: #f8fafc;
+            @bottom-right {
+                content: "Página " counter(page) " de " counter(pages);
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                font-size: 8pt;
+                color: #64748b;
+            }
+        }
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            color: #1e293b;
+            margin: 0;
+            padding: 0;
+            font-size: 10pt;
+            line-height: 1.5;
+        }
+        
+        .header {
+            background-color: #0f172a;
+            color: #ffffff;
+            margin: -18mm -15mm 20px -15mm;
+            padding: 25px 20mm;
+            border-bottom: 4px solid #2563eb;
+        }
+        .header h1 {
+            margin: 0;
+            font-size: 18pt;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            color: #ffffff;
+        }
+        .header .subtitle {
+            margin-top: 5px;
+            font-size: 10pt;
+            color: #94a3b8;
+            font-weight: 400;
+        }
+        
+        .card {
+            background-color: #ffffff;
+            border-radius: 6px;
+            padding: 15px 18px;
+            margin-bottom: 18px;
+            border: 1px solid #e2e8f0;
+        }
+        
+        h2 {
+            font-size: 12pt;
+            color: #0f172a;
+            margin-top: 0;
+            margin-bottom: 10px;
+            border-left: 4px solid #2563eb;
+            padding-left: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            page-break-after: avoid;
+        }
+        
+        p {
+            margin-top: 0;
+            margin-bottom: 10px;
+            color: #334155;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            margin-bottom: 10px;
+            font-size: 9.5pt;
+        }
+        th, td {
+            padding: 8px 10px;
+            text-align: left;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        th {
+            background-color: #f1f5f9;
+            color: #0f172a;
+            font-weight: 600;
+        }
+        
+        .code-block {
+            background-color: #0f172a;
+            color: #f8fafc;
+            padding: 12px;
+            border-radius: 6px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 8.5pt;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            margin-top: 8px;
+            margin-bottom: 12px;
+        }
+        
+        .badge-danger {
+            background-color: #fee2e2;
+            color: #991b1b;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 600;
+            font-size: 8.5pt;
+        }
+        .badge-success {
+            background-color: #dcfce7;
+            color: #166534;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 600;
+            font-size: 8.5pt;
+        }
+        
+        .alert-box {
+            background-color: #eff6ff;
+            border-left: 4px solid #2563eb;
+            padding: 12px;
+            margin-bottom: 15px;
+            border-radius: 0 6px 6px 0;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>Reporte de Diagnóstico y Parche de Software Telemetría</h1>
+        <div class="subtitle">Sistema IoT de Buses Eléctricos | Análisis de Fallo de Transmisión (5:00 AM)</div>
+    </div>
+
+    <div class="card">
+        <h2>1. Análisis Causa Raíz (Fallo de Transmisión 5:00 AM)</h2>
+        <p>Al auditar la base de datos local SQLite y obtener un conteo de <code>0</code> registros pendientes, se descarta una falla en la cola de almacenamiento offline. El problema residió en la lógica de control del flujo de ejecución del hilo principal:</p>
+        
+        <table>
+            <thead>
+                <tr>
+                    <th>Componente</th>
+                    <th>Estado / Síntoma</th>
+                    <th>Impacto en el Sistema</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><b>Lógica de Silencio CAN</b></td>
+                    <td><span class="badge-danger">Bucle Infinito / Skip</span></td>
+                    <td>Al pasar CAN a <code>DISCONNECTED</code>, el <code>continue</code> suprimió el empaquetado del JSON impidiendo el envío de coordenadas GPS.</td>
+                </tr>
+                <tr>
+                    <td><b>Puerto Serial USB (/dev/ttyUSB1)</b></td>
+                    <td><span class="badge-danger">Bloqueo I/O</span></td>
+                    <td>La función <code>readline()</code> sin timeout estricto bloqueó el hilo GPS ante caídas de señal o reinicio del módem 4G.</td>
+                </tr>
+                <tr>
+                    <td><b>Cola Offline SQLite</b></td>
+                    <td><span class="badge-success">0 Registros Pendientes</span></td>
+                    <td>Confirmó que el script no falló al transmitir, sino que dejó de generar paquetes para la cola.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h2>2. Modificaciones Aplicadas en el Parche v3</h2>
+        <div class="alert-box">
+            <b>Estrategia de Heartbeat GPS Forzado:</b> Se desacopló totalmente el módulo GPS de la disponibilidad de la red CAN. Aunque el bus eléctrico esté apagado o con la línea CAN cortada, la Raspberry Pi continuará enviando paquetes GPS cada 10 segundos.
+        </div>
+        
+        <p><b>Cambios clave en el código Python:</b></p>
+        <ul>
+            <li><b>Eliminación del <code>continue</code> en inactividad CAN:</b> Garantiza que la iteración del bucle principal siempre prepare y despache la telemetría del GPS.</li>
+            <li><b>Timeout en Serial:</b> Se forzó un tiempo límite de 1 segundo en la lectura del módem 4G para impedir la congelación de los hilos.</li>
+            <li><b>Auto-reparación de Socket MQTT:</b> Detección proactiva de desinterconexión mediante <code>cliente.is_connected()</code> antes de invocar la cola SQLite.</li>
+        </ul>
+    </div>
+
+    <div class="card">
+        <h2>3. Instrucciones de Despliegue en la Raspberry Pi</h2>
+        <p>Ejecute los siguientes pasos en la consola para aplicar el parche y verificar el comportamiento del servicio:</p>
+        
+        <p><b>Paso 1: Detener el servicio activo</b></p>
+        <div class="code-block">sudo systemctl stop telemetria_bus.service</div>
+
+        <p><b>Paso 2: Reemplazar el código Python y reiniciar el servicio</b></p>
+        <div class="code-block">sudo systemctl restart telemetria_bus.service</div>
+
+        <p><b>Paso 3: Verificar el flujo de logs en tiempo real</b></p>
+        <div class="code-block">tail -f /home/iot/telemetria_debug.log</div>
+    </div>
+
+</body>
+</html>
+"""
+
+with open("informe_diagnostico.html", "w", encoding="utf-8") as f:
+    f.write(html_content)
+
+HTML("informe_diagnostico.html").write_pdf("informe_diagnostico_telemetria.pdf")
+print("PDF generado correctamente.")

@@ -14,7 +14,7 @@ const LINKS = [
   {
     href: "/",
     label: "Por día",
-    hint: "00:00 → 23:59",
+    hint: "primer → último",
     icon: CalendarDays,
   },
   {

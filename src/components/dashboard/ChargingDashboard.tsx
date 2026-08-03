@@ -133,18 +133,11 @@ export function ChargingDashboard() {
         <header className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-amber-600">
-              Charging analysis
+              Sentinel Charging analysis
             </p>
             <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--ink)] sm:text-4xl">
               Ciclos de <span className="text-amber-600">carga</span>
             </h1>
-            <p className="mt-1 max-w-xl text-sm text-[var(--muted)]">
-              Comportamiento mientras{" "}
-              <span className="font-mono text-[var(--ink)]">
-                charging_status = CHARGING
-              </span>{" "}
-              (en la DB no existe el valor CHARGER).
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">

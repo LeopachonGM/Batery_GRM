@@ -1,5 +1,7 @@
 /** Bounds for a calendar day as stored in timestamp_iso ("YYYY-MM-DD HH:mm:ss.SSS").
- *  Range: 00:00:00.000 → 23:59:59.999 (cubre el día completo).
+ *  Por defecto: 00:00:00.000 → 23:59:59.999.
+ *  Si la fecha es hoy, el extremo superior se acota a "ahora" para devolver
+ *  desde el primer registro del día hasta el último disponible (día parcial).
  */
 
 /** Primer día con datos válidos. Todo lo anterior se ignora. */
@@ -14,11 +16,29 @@ export const DATA_CUTOFF_ISO = `${DATA_CUTOFF_YMD} 00:00:00.000`;
  */
 export const DATA_CUTOFF_UNIX = Date.parse("2026-07-22T05:00:00.000Z");
 
+/** Reloj actual en America/Bogota como "YYYY-MM-DD HH:mm:ss.SSS". */
+export function nowIso(skewMs = 0): string {
+  const bogota = new Date(Date.now() - 5 * 60 * 60 * 1000 + skewMs);
+  const iso = bogota.toISOString();
+  return `${iso.slice(0, 10)} ${iso.slice(11, 23)}`;
+}
+
+/** Holgura para relojes de dispositivo ligeramente adelantados. */
+const CLOCK_SKEW_MS = 2 * 60 * 1000;
+
+/**
+ * Límites de consulta de un día calendario.
+ * Para el día actual, $lte se acota a ahora (+2 min de holgura por desfase de reloj)
+ * para no exigir que el día haya cerrado a 23:59:59.
+ */
 export function dayIsoBounds(dateYmd: string): { start: string; end: string } {
-  return {
-    start: `${dateYmd} 00:00:00.000`,
-    end: `${dateYmd} 23:59:59.999`,
-  };
+  const start = `${dateYmd} 00:00:00.000`;
+  const endOfDay = `${dateYmd} 23:59:59.999`;
+  if (dateYmd !== todayYmd()) {
+    return { start, end: endOfDay };
+  }
+  const endNow = nowIso(CLOCK_SKEW_MS);
+  return { start, end: endNow < endOfDay ? endNow : endOfDay };
 }
 
 export function isValidYmd(value: string): boolean {
@@ -30,17 +50,23 @@ export function isBeforeDataCutoff(dateYmd: string): boolean {
   return dateYmd < DATA_CUTOFF_YMD;
 }
 
-/** Fusiona un filtro de timestamp_iso con el cutoff mínimo. */
+/**
+ * Fusiona un filtro de timestamp_iso con el cutoff mínimo y un tope en "ahora".
+ * El tope evita que registros con reloj adelantado (p. ej. 16:59 cuando son las 12:06)
+ * ganen el sort de "último dato".
+ */
 export function withIsoCutoff(bounds?: {
   $gte?: string;
   $lte?: string;
-}): { $gte: string; $lte?: string } {
+}): { $gte: string; $lte: string } {
   const gte =
     bounds?.$gte && bounds.$gte > DATA_CUTOFF_ISO
       ? bounds.$gte
       : DATA_CUTOFF_ISO;
-  if (bounds?.$lte !== undefined) return { $gte: gte, $lte: bounds.$lte };
-  return { $gte: gte };
+  const nowCap = nowIso(CLOCK_SKEW_MS);
+  const lte =
+    bounds?.$lte !== undefined && bounds.$lte < nowCap ? bounds.$lte : nowCap;
+  return { $gte: gte, $lte: lte };
 }
 
 /** Asegura que el $gte de timestamp_unix no baje del cutoff. */

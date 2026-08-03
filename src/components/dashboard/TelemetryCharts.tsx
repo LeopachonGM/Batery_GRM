@@ -83,7 +83,8 @@ export function TelemetryCharts({ data, loading = false, mode = "realtime" }: Pr
     );
   }
 
-  const rangeLabel = mode === "day" ? "Día completo" : "Ventana en vivo";
+  const rangeLabel =
+    mode === "day" ? "Primer → último registro" : "Ventana en vivo";
 
   return (
     <div className={`grid gap-4 lg:grid-cols-2 ${loading ? "opacity-70" : ""}`}>

@@ -39,12 +39,30 @@ export function chargingLabel(status: string): string {
   return map[status] || status.replaceAll("_", " ");
 }
 
+/**
+ * timestamp_iso en DB es hora America/Bogota sin offset ("YYYY-MM-DD HH:mm:ss.SSS").
+ * fetched_at y similares vienen como ISO UTC con Z.
+ */
+function parseTelemetryTime(iso: string): Date | null {
+  if (!iso) return null;
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(iso)) {
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  const normalized = (iso.includes("T") ? iso : iso.replace(" ", "T")).replace(
+    /(\.\d{3})\d+$/,
+    "$1",
+  );
+  const date = new Date(`${normalized}-05:00`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 export function shortTime(iso: string): string {
   if (!iso) return "—";
-  const normalized = iso.includes("T") ? iso : iso.replace(" ", "T");
-  const date = new Date(normalized);
-  if (Number.isNaN(date.getTime())) return iso.slice(11, 19) || iso;
+  const date = parseTelemetryTime(iso);
+  if (!date) return iso.slice(11, 19) || iso;
   return date.toLocaleTimeString("es-CO", {
+    timeZone: "America/Bogota",
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
@@ -53,10 +71,10 @@ export function shortTime(iso: string): string {
 
 export function shortDateTime(iso: string): string {
   if (!iso) return "—";
-  const normalized = iso.includes("T") ? iso : iso.replace(" ", "T");
-  const date = new Date(normalized);
-  if (Number.isNaN(date.getTime())) return iso;
+  const date = parseTelemetryTime(iso);
+  if (!date) return iso;
   return date.toLocaleString("es-CO", {
+    timeZone: "America/Bogota",
     day: "2-digit",
     month: "short",
     hour: "2-digit",

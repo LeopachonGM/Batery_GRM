@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCollection } from "@/lib/mongodb";
 import {
-  DATA_CUTOFF_ISO,
   dayIsoBounds,
   isBeforeDataCutoff,
   isValidYmd,
@@ -86,14 +85,16 @@ export async function GET(request: Request) {
       const latest = await collection.findOne(
         {
           device_id: deviceId,
-          timestamp_iso: { $gte: DATA_CUTOFF_ISO },
+          timestamp_iso: withIsoCutoff(),
         },
-        { sort: { timestamp_unix: -1 }, projection: { timestamp_unix: 1 } },
+        { sort: { timestamp_iso: -1 }, projection: { timestamp_unix: 1 } },
       );
       const anchor = Number(latest?.timestamp_unix ?? Date.now());
       match.timestamp_unix = {
         $gte: withUnixCutoff(anchor - windowMin * 60 * 1000),
       };
+      // Evita que puntos con reloj adelantado entren a la ventana en vivo.
+      match.timestamp_iso = withIsoCutoff();
     }
 
     const docs = await collection
@@ -103,7 +104,7 @@ export async function GET(request: Request) {
           timestamp_unix: 1,
           location: 1,
         },
-        sort: { timestamp_unix: 1 },
+        sort: { timestamp_iso: 1 },
         limit: 20000,
       })
       .toArray();
@@ -131,12 +132,12 @@ export async function GET(request: Request) {
       const lastDoc = await collection.findOne(
         {
           device_id: deviceId,
-          timestamp_iso: { $gte: DATA_CUTOFF_ISO },
+          timestamp_iso: withIsoCutoff(),
           "location.latitude": { $ne: 0 },
           "location.longitude": { $ne: 0 },
         },
         {
-          sort: { timestamp_unix: -1 },
+          sort: { timestamp_iso: -1 },
           projection: { timestamp_iso: 1, timestamp_unix: 1, location: 1 },
         },
       );
